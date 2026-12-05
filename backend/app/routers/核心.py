@@ -5,12 +5,30 @@ from pydantic import BaseModel, Field
 
 from app.db import 连接
 from app.modules import 教索栈
+from app.modules import zone_speed_gate
 
 api = APIRouter()
 
 
 class 窗体(BaseModel):
     条数: int = Field(default=3, ge=1, le=8)
+
+
+class 区移窗体(BaseModel):
+    区号: str = "区甲"
+    臂号: str = "臂甲"
+    速: float = Field(ge=0)
+
+
+class 降速窗体(BaseModel):
+    区号: str = "区甲"
+    臂号: str = "臂甲"
+    至速: float = Field(ge=0)
+
+
+class 核证窗体(BaseModel):
+    区号: str = "区甲"
+    臂号: str = "臂甲"
 
 
 def _run(fn, *a, **kw):
@@ -71,3 +89,23 @@ def 半截录点():
 @api.get("/api/教索核")
 def 教索核():
     return _run(教索栈.教索核)
+
+
+@api.get("/api/速阈证")
+def 速阈证(区号: str = "区甲", 臂号: str = "臂甲"):
+    return _run(zone_speed_gate.核证, 区号, 臂号)
+
+
+@api.post("/api/区速移动")
+def 区速移动(body: 区移窗体):
+    return _run(zone_speed_gate.移动, body.区号, body.臂号, body.速)
+
+
+@api.post("/api/区速降速")
+def 区速降速(body: 降速窗体):
+    return _run(zone_speed_gate.降速, body.区号, body.臂号, body.至速)
+
+
+@api.get("/api/速阈拒行")
+def 速阈拒行(区号: str | None = None, 臂号: str | None = None):
+    return _run(zone_speed_gate.拒行样张, 区号, 臂号)

@@ -5,6 +5,8 @@ import hashlib
 import time
 from typing import Any
 
+from app.modules import zone_speed_gate
+
 
 DDL = """
 CREATE TABLE IF NOT EXISTS 录点链 (
@@ -29,12 +31,15 @@ CREATE TABLE IF NOT EXISTS 围栏区 (
   区号 TEXT PRIMARY KEY,
   名 TEXT NOT NULL,
   边界摘要 TEXT NOT NULL,
-  态 TEXT NOT NULL
+  态 TEXT NOT NULL,
+  速阈号 TEXT
 );
 CREATE TABLE IF NOT EXISTS 关节态 (
   臂号 TEXT PRIMARY KEY,
   当前摘要 TEXT NOT NULL,
-  更新时 REAL NOT NULL
+  更新时 REAL NOT NULL,
+  速阈号 TEXT,
+  速阈区 TEXT
 );
 CREATE TABLE IF NOT EXISTS 传感册 (
   传感号 TEXT PRIMARY KEY,
@@ -62,6 +67,7 @@ CREATE TABLE IF NOT EXISTS 半截脏 (
 
 def 初始化(c) -> None:
     c.executescript(DDL)
+    zone_speed_gate.初始化(c)
     c.commit()
 
 
@@ -74,17 +80,29 @@ def _摘要(s: str) -> str:
 
 
 def 清场归零(c) -> dict:
-    for t in ("录点链", "回放轨", "围栏区", "关节态", "传感册", "回放账", "半截脏"):
+    for t in (
+        "录点链",
+        "回放轨",
+        "围栏区",
+        "关节态",
+        "传感册",
+        "回放账",
+        "半截脏",
+        "速阈证",
+        "速阈账",
+        "速阈移",
+        "速阈半写",
+    ):
         c.execute(f"DELETE FROM {t}")
     c.execute("DELETE FROM 急停栓")
     c.execute("INSERT INTO 急停栓(栓号,态,时) VALUES(?,?,?)", ("栓甲", "松", _now()))
     c.execute(
-        "INSERT INTO 围栏区(区号,名,边界摘要,态) VALUES(?,?,?,?)",
-        ("区甲", "作业围栏", _摘要("fence-A"), "开"),
+        "INSERT INTO 围栏区(区号,名,边界摘要,态,速阈号) VALUES(?,?,?,?,?)",
+        ("区甲", "作业围栏", _摘要("fence-A"), "开", None),
     )
     c.execute(
-        "INSERT INTO 关节态(臂号,当前摘要,更新时) VALUES(?,?,?)",
-        ("臂甲", _摘要("home"), _now()),
+        "INSERT INTO 关节态(臂号,当前摘要,更新时,速阈号,速阈区) VALUES(?,?,?,?,?)",
+        ("臂甲", _摘要("home"), _now(), None, None),
     )
     c.execute(
         "INSERT INTO 传感册(传感号,臂号,读数摘要,时) VALUES(?,?,?,?)",
@@ -92,6 +110,8 @@ def 清场归零(c) -> dict:
     )
     c.execute("DELETE FROM 半截脏")
     c.execute("INSERT INTO 半截脏(键,脏) VALUES('录点',0)")
+    # seed 区内臂甲待移：区内建一本账、一张有效速阈证
+    zone_speed_gate.播种(c)
     c.commit()
     return {"ok": True, "急停": "松", "围栏": 1}
 
@@ -182,6 +202,7 @@ def 教索核(c) -> dict:
     围栏开 = 围栏态 == "开"
     # 急停扳起时允许无放中；半截脏则未齐
     核对位 = "通过" if (not 半截脏 and 围栏开 and (急停松 or 放中 == 0)) else "未齐"
+    速阈列 = zone_speed_gate.教索核列(c)
     return {
         "核对位": 核对位,
         "录点活": 活点,
@@ -191,6 +212,7 @@ def 教索核(c) -> dict:
         "半截脏": 半截脏,
         "急停松": 急停松,
         "围栏开": 围栏开,
+        "速阈列": 速阈列,
     }
 
 
@@ -204,6 +226,10 @@ def 列表(c, 名: str) -> list[dict[str, Any]]:
         "传感册",
         "回放账",
         "空桩",
+        "速阈证",
+        "速阈账",
+        "速阈移",
+        "速阈半写",
     }
     if 名 not in 允许:
         raise ValueError(f"未知表:{名}")

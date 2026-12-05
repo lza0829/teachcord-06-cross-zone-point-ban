@@ -80,6 +80,9 @@ button {
 }
 button:hover { border-color: var(--accent); }
 button.warn { background: var(--estop); color: #fff; border-color: var(--estop); }
+button.speed-move { background: #1f6f8b; color: #fff; border-color: #1f6f8b; }
+button.speed-drop { background: #7a5a1b; color: #fff; border-color: #7a5a1b; }
+h3.sub { margin: 18px 0 8px; font-family: Sora, sans-serif; font-size: 15px; color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; }
 .ok { color: var(--ok); font-weight: 700; }
 .bad { color: var(--estop); font-weight: 700; }
